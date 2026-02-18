@@ -11,9 +11,9 @@ def th_lpv(h: float, e: float, theta: float) -> tuple[np.ndarray, np.ndarray]:
     h : float
         Angular momentum in nondimensional units.
     e : float
-        Eccentricity of the chief's orbit.
+        Eccentricity of the target's orbit.
     theta : float
-        True anomaly of the chief's orbit in radians.
+        True anomaly of the target's orbit in radians.
 
     Returns
     -------
@@ -61,7 +61,7 @@ def hcw_lti(h: float) -> tuple[np.ndarray, np.ndarray]:
     ddot z = -n^2 z
 
     n = sqrt(mu / r^3) where r is the radius
-    of the chief's orbit, which is related to the angular momentum h.
+    of the target's orbit, which is related to the angular momentum h.
 
 
     Parameters

@@ -1,7 +1,7 @@
-import numpy as np
+import jax.numpy as jnp
 
 
-def twobp(state: np.ndarray) -> np.ndarray:
+def twobp(state: jnp.ndarray) -> jnp.ndarray:
     """
     Two-body problem equations of motion in Cartesian coordinates.
 
@@ -10,6 +10,6 @@ def twobp(state: np.ndarray) -> np.ndarray:
     pos = state[:3]
     vel = state[3:]
 
-    r = np.linalg.norm(pos)
+    r = jnp.linalg.norm(pos)
     acc = -pos / r**3  # Gravitational acceleration
-    return np.concatenate((vel, acc))
+    return jnp.concatenate((vel, acc))
