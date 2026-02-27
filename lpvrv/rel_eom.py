@@ -43,12 +43,7 @@ def th_lpv(h: float, e: float, theta: float) -> tuple[np.ndarray, np.ndarray]:
             [0, 0, a_zz, 0, 0, 0],
         ]
     )
-    B = np.block(
-        [
-            [np.zeros((3, 3))],
-            [np.eye(3)],
-        ]
-    )
+    B = np.block([[np.zeros((3, 3))], [np.eye(3)]])
     return A, B
 
 
@@ -75,8 +70,7 @@ def hcw_lti(h: float) -> tuple[np.ndarray, np.ndarray]:
     B : np.ndarray
         The input matrix of the LTI system.
     """
-    r = h**2
-    n = 1 / r ** (3 / 2)
+    n = 1 / h**3
 
     A = np.array(
         [
@@ -88,12 +82,7 @@ def hcw_lti(h: float) -> tuple[np.ndarray, np.ndarray]:
             [0, 0, -(n**2), 0, 0, 0],
         ]
     )
-    B = np.block(
-        [
-            [np.zeros((3, 3))],
-            [np.eye(3)],
-        ]
-    )
+    B = np.block([[np.zeros((3, 3))], [np.eye(3)]])
     return A, B
 
 
