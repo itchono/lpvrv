@@ -1,7 +1,6 @@
 import jax.numpy as jnp
 
-EARTH_J2 = 1.08263e-3
-EARTH_RADIUS = 6378e3
+from .constants import EARTH_J2, R_EARTH
 
 
 def twobp(state: jnp.ndarray) -> jnp.ndarray:
@@ -25,7 +24,7 @@ def j2_perturbation(state: jnp.ndarray, LU: float) -> jnp.ndarray:
     Uses non-dimensionalized units where the gravitational parameter mu = 1,
     (but LU is not necessarily Earth's radius).
     """
-    R_ND = EARTH_RADIUS / LU
+    R_ND = R_EARTH / LU
     pos = state[:3]
     r = jnp.linalg.norm(pos)
     z2 = pos[2] ** 2

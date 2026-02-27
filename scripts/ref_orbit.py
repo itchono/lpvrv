@@ -1,9 +1,10 @@
 import numpy as np
-from lpvrv.rel_motion import get_circular_reference, get_elliptical_reference
+from lpvrv.constants import MU_EARTH
+from lpvrv.rel_motion import get_elliptical_reference
 from lpvrv.sim import simulate
 from matplotlib import pyplot as plt
 
-initial_target_kep = np.array([8000e3, 0.2, 0, 0, 0, 0])  # a, e, i, Omega, omega, M
+initial_target_kep = np.array([8000e3, 0.0, 0, 0, 0, 0])  # a, e, i, Omega, omega, M
 
 
 orbit_period = 2 * np.pi * np.sqrt(initial_target_kep[0] ** 3 / 3.986e14)
@@ -19,7 +20,12 @@ Q = np.block(
 R = np.eye(3) * 0.01
 
 
-reference = get_circular_reference(initial_target_kep, t_eval, 500, 0)
+t_eval_ref = np.linspace(0, orbit_period, 10000)
+
+reference = get_elliptical_reference(
+    initial_target_kep, t_eval_ref, 1.5e-6, np.pi / 6, np.pi / 6, 0, 0
+)
+print("Finished getting reference")
 
 initial_chaser_lvlh = reference(0)
 
@@ -30,12 +36,14 @@ target_states, chaser_lvlh, control = simulate(
     Q=Q,
     R=R,
     reference=reference,
-    controller="th_gs_lqr",
+    controller="none",
     n_grid=100,
 )
 
-
-control_error = chaser_lvlh - reference(t_eval).T
+LU = initial_target_kep[0]
+TU = np.sqrt(LU**3 / MU_EARTH)
+ref_traj = np.array([reference(t) for t in t_eval])
+control_error = chaser_lvlh - ref_traj
 tot_dv = np.trapezoid(np.linalg.norm(control, axis=1), t_eval)
 print(f"Total delta-v: {tot_dv:.2f} m/s")
 
@@ -53,8 +61,9 @@ plt.title("Target Orbit in Inertial Frame")
 plt.axis("equal")
 plt.grid()
 
-plt.subplot(1, 2, 2)
-plt.plot(chaser_lvlh[:, 0], chaser_lvlh[:, 1])
+plt.subplot(1, 2, 2, projection="3d")
+plt.plot(chaser_lvlh[:, 0], chaser_lvlh[:, 1], chaser_lvlh[:, 2])
+plt.plot(ref_traj[:, 0], ref_traj[:, 1], ref_traj[:, 2], linestyle="--")
 plt.xlabel("x (m)")
 plt.ylabel("y (m)")
 plt.title("Chaser Trajectory in LVLH Frame")

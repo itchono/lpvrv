@@ -3,6 +3,8 @@ import jax.numpy as jnp
 import numpy as np
 from scipy.integrate import solve_ivp
 
+from lpvrv.constants import MU_EARTH
+
 from .abs_eom import j2_perturbation, twobp
 from .control import get_hcw_lqr_controller, get_th_gs_lqr_controller
 from .orbits import (
@@ -12,8 +14,6 @@ from .orbits import (
     lvlh_frame,
     lvlh_to_cartesian,
 )
-
-MU_EARTH = 3.986e14
 
 
 def get_dyn(target_kep0: np.ndarray, LU: float, TU: float, **kwargs):
@@ -35,6 +35,9 @@ def get_dyn(target_kep0: np.ndarray, LU: float, TU: float, **kwargs):
             print("Using TH GSLQR controller.")
             n_grid = kwargs["n_grid"]
             controller = get_th_gs_lqr_controller(target_kep0, Q, R, n_grid)
+        case "none":
+            print("No control will be applied.")
+            controller = lambda chaser, ref, theta: jnp.zeros(3)
         case _:
             raise ValueError(f"Unknown controller type: {kwargs.get('controller')}")
 
@@ -44,15 +47,14 @@ def get_dyn(target_kep0: np.ndarray, LU: float, TU: float, **kwargs):
         target_cart = state[6:12]
         chaser_lvlh = cartesian_to_lvlh(chaser_cart, target_cart)
         theta = cartesian_to_keplerian(target_cart)[5] % (2 * np.pi)
-
-        ref = ref_fcn(t * TU) / jnp.array([LU, LU, LU, LU / TU, LU / TU, LU / TU])
+        ref = ref_fcn(t * TU) / np.array([LU, LU, LU, LU / TU, LU / TU, LU / TU])
 
         return controller(chaser_lvlh, ref, theta)
 
     @jax.jit
     def dyn(t: float, state: np.ndarray) -> np.ndarray:
-        chaser_cart = state[0:6]
-        target_cart = state[6:12]
+        chaser_cart = state[:6]
+        target_cart = state[6:]
         C_io = lvlh_frame(target_cart)
         u_cart = C_io @ dyn_control(t, state)
 
@@ -98,6 +100,7 @@ def simulate(
     target_kep0: np.ndarray,
     chaser_y0: np.ndarray,
     t_eval: np.ndarray,
+    init_state: str = "lvlh",
     **control_kwargs,
 ):
     """
@@ -118,12 +121,13 @@ def simulate(
     TU = np.sqrt(LU**3 / MU_EARTH)
 
     target_kep0 = target_kep0 / np.array([LU, 1, 1, 1, 1, 1])
-    chaser_y0_nd = chaser_y0 / np.array([LU, LU, LU, LU / TU, LU / TU, LU / TU])
     t_eval = t_eval / TU
 
     target_cart0 = keplerian_to_cartesian(target_kep0)
 
     ode, control_fcn = get_dyn(target_kep0, LU, TU, **control_kwargs)
+
+    chaser_y0_nd = chaser_y0 / np.array([LU, LU, LU, LU / TU, LU / TU, LU / TU])
     chaser_cart0 = lvlh_to_cartesian(chaser_y0_nd, target_cart0)
 
     sol = solve_ivp(

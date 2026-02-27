@@ -3,10 +3,10 @@ import jax.numpy as jnp
 import numpy as np
 from scipy.integrate import solve_ivp
 
+from lpvrv.constants import MU_EARTH
+
 from .abs_eom import twobp
 from .orbits import keplerian_to_cartesian
-
-MU_EARTH = 3.986e14
 
 
 def get_elliptical_reference(
@@ -28,8 +28,6 @@ def get_elliptical_reference(
         Initial Keplerian elements of the target [a(m), e, i(rad), Omega(rad), omega(rad), theta(rad)].
     t_eval : np.ndarray
         Time points at which to evaluate the solution (s).
-    c3, c4, c5, c6, phi : float
-        Parameters defining the periodic relative orbit.
 
     Returns
     -------
@@ -69,8 +67,10 @@ def get_elliptical_reference(
         1 / (target_kep0_nd[0] * (1 - e**2))
     )
 
-    r_D = np.sqrt(r_target**2 + 2 * r_target * delta_r * np.cos(alpha) + delta_r**2)
-    v_D = np.sqrt(2 / r_D - 1 / target_kep0_nd[0])
+    r_D = np.linalg.norm(P_r_D)
+    a_D = target_kep0_nd[0]
+
+    v_D = np.sqrt(2 / r_D - 1 / a_D)
 
     lambda_vc = np.arctan2(P_v_C[1], P_v_C[0])
 
@@ -92,8 +92,8 @@ def get_elliptical_reference(
         (t_eval_nd[0], t_eval_nd[-1]),
         jnp.concatenate([P_r_D, P_v_D, P_r_C, P_v_C]),
         t_eval=t_eval_nd,
-        rtol=1e-9,
-        atol=1e-9,
+        rtol=1e-12,
+        atol=1e-12,
     )
 
     P_r_D_hist = sol.y[:3].T
@@ -109,32 +109,50 @@ def get_elliptical_reference(
     # compute nu of the target at each time step
     nu_hist = np.arctan2(P_r_C_hist[:, 1], P_r_C_hist[:, 0])
 
-    omega = n * (1 + e * np.cos(nu_hist)) ** 2 / (1 - e**2) ** (3 / 2)
-
-    H_delta_r_hist = (R_Q_P @ P_delta_r_hist.T).T
-
-    H_delta_v_hist = (
-        R_Q_P @ P_delta_v_hist.T
-        - np.cross(
-            np.array([np.zeros(len(t_eval_nd)), np.zeros(len(t_eval_nd)), omega]),
-            H_delta_r_hist.T,
-            axis=0,
+    def convert_hist_to_lvlh(P_delta_r, P_delta_v, nu):
+        """
+        Convert a single time step of the relative state from the inertial frame to the LVLH frame.
+        """
+        R_Q_P_i = jnp.array(
+            [
+                [jnp.cos(nu), jnp.sin(nu), 0],
+                [-jnp.sin(nu), jnp.cos(nu), 0],
+                [0, 0, 1],
+            ]
         )
-    ).T
+        omega_i = n * (1 + e * jnp.cos(nu)) ** 2 / (1 - e**2) ** (3 / 2)
 
-    chaser_lvlh_hist = np.hstack((H_delta_r_hist, H_delta_v_hist))
+        H_delta_r = (R_Q_P_i @ P_delta_r.T).T
+        H_delta_v = R_Q_P_i @ P_delta_v.T - omega_i * jnp.array(
+            [-P_delta_r[1], P_delta_r[0], 0]
+        )
 
-    @jax.jit
+        return jnp.concatenate([H_delta_r, H_delta_v])
+
+    chaser_lvlh_hist = jax.vmap(convert_hist_to_lvlh)(
+        P_delta_r_hist, P_delta_v_hist, nu_hist
+    )
+    period_nd = 2 * np.pi / n
+
     def reference_fcn(t: float) -> jnp.ndarray:
-        t_nd = t / TU
+        t_nd = t / TU  # Convert to non-dimensional time
         return jnp.array(
             [
-                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 0]) * LU,
-                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 1]) * LU,
-                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 2]) * LU,
-                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 3]) * LU / TU,
-                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 4]) * LU / TU,
-                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 5]) * LU / TU,
+                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 0], period=period_nd)
+                * LU,
+                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 1], period=period_nd)
+                * LU,
+                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 2], period=period_nd)
+                * LU,
+                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 3], period=period_nd)
+                * LU
+                / TU,
+                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 4], period=period_nd)
+                * LU
+                / TU,
+                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 5], period=period_nd)
+                * LU
+                / TU,
             ]
         )
 

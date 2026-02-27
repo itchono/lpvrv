@@ -3,6 +3,101 @@ import jax.numpy as jnp
 from jax.numpy import cos, sin, sqrt, tan
 
 
+def perifocal_to_cartesian(
+    perifocal_state: jnp.ndarray, kep: jnp.ndarray
+) -> jnp.ndarray:
+    """
+    Convert a state in the perifocal frame to Cartesian coordinates in the inertial frame.
+
+    Parameters
+    ----------
+    perifocal_state : jnp.ndarray
+        State in the perifocal frame [x_p, y_p, z_p, vx_p, vy_p, vz_p].
+    kep : jnp.ndarray
+        Keplerian elements of the orbit [a(m), e, i(rad), Omega(rad), omega(rad), theta(rad)].
+
+    Returns
+    -------
+    cartesian_state : jnp.ndarray
+        Cartesian state in the inertial frame [x, y, z, vx, vy, vz].
+
+    """
+    # unpack keplerian elements
+    a, e, i, raan, aop, theta = kep
+
+    r_perifocal = perifocal_state[:3]
+    v_perifocal = perifocal_state[3:]
+
+    # compute rotation matrix from perifocal to inertial frame
+    R_peri_to_inertial = jnp.array(
+        [
+            [
+                cos(raan) * cos(aop) - sin(raan) * sin(aop) * cos(i),
+                -cos(raan) * sin(aop) - sin(raan) * cos(aop) * cos(i),
+                sin(raan) * sin(i),
+            ],
+            [
+                sin(raan) * cos(aop) + cos(raan) * sin(aop) * cos(i),
+                -sin(raan) * sin(aop) + cos(raan) * cos(aop) * cos(i),
+                -cos(raan) * sin(i),
+            ],
+            [sin(aop) * sin(i), cos(aop) * sin(i), cos(i)],
+        ]
+    )
+
+    # rotate position and velocity to inertial frame
+    r_inertial = R_peri_to_inertial @ r_perifocal
+    v_inertial = R_peri_to_inertial @ v_perifocal
+
+    return jnp.concatenate([r_inertial, v_inertial])
+
+
+def cartesian_to_perifocal(
+    cartesian_state: jnp.ndarray, kep: jnp.ndarray
+) -> jnp.ndarray:
+    """
+    Convert a Cartesian state in the inertial frame to the perifocal frame.
+
+    Parameters
+    ----------
+    cartesian_state : jnp.ndarray
+        Cartesian state in the inertial frame [x, y, z, vx, vy, vz].
+    kep : jnp.ndarray
+        Keplerian elements of the orbit [a(m), e, i(rad), Omega(rad), omega(rad), theta(rad)].
+
+    Returns
+    -------
+    perifocal_state : jnp.ndarray
+        State in the perifocal frame [x_p, y_p, z_p, vx_p, vy_p, vz_p].
+
+    """
+    # unpack keplerian elements
+    a, e, i, raan, aop, theta = kep
+
+    # compute rotation matrix from inertial to perifocal frame
+    R_inertial_to_peri = jnp.array(
+        [
+            [
+                cos(raan) * cos(aop) - sin(raan) * sin(aop) * cos(i),
+                sin(raan) * cos(aop) + cos(raan) * sin(aop) * cos(i),
+                sin(aop) * sin(i),
+            ],
+            [
+                -cos(raan) * sin(aop) - sin(raan) * cos(aop) * cos(i),
+                -sin(raan) * sin(aop) + cos(raan) * cos(aop) * cos(i),
+                cos(aop) * sin(i),
+            ],
+            [sin(raan) * sin(i), -cos(raan) * sin(i), cos(i)],
+        ]
+    )
+
+    # rotate position and velocity to perifocal frame
+    r_perifocal = R_inertial_to_peri @ cartesian_state[:3]
+    v_perifocal = R_inertial_to_peri @ cartesian_state[3:]
+
+    return jnp.concatenate([r_perifocal, v_perifocal])
+
+
 def cartesian_to_lvlh(
     chaser_cart: jnp.ndarray, target_cart: jnp.ndarray
 ) -> jnp.ndarray:
@@ -10,9 +105,9 @@ def cartesian_to_lvlh(
     C_io = lvlh_frame(target_cart)
     target_kep = cartesian_to_keplerian(target_cart)
 
-    h = sqrt(target_kep[0])  # angular momentum of the target's orbit
-    r = jnp.linalg.norm(target_cart[:3])
-    omega = h / r**2  # angular velocity of the LVLH frame
+    h = sqrt(target_kep[0])
+    r = jnp.linalg.norm(target_cart[:3], ord=2)
+    omega = h / r**2  # orbital angular velocity of the target
 
     lvlh_position = C_io.T @ (chaser_cart[:3] - target_cart[:3])
     inertial_velocity_diff = C_io.T @ (chaser_cart[3:] - target_cart[3:])
@@ -31,9 +126,11 @@ def lvlh_to_cartesian(
     C_io = lvlh_frame(target_cart)
     target_kep = cartesian_to_keplerian(target_cart)
 
-    h = sqrt(target_kep[0])  # angular momentum of the target's orbit
-    r = jnp.linalg.norm(target_cart[:3])
-    omega = h / r**2  # angular velocity of the LVLH frame
+    e = target_kep[1]
+    n = sqrt(1 / target_kep[0] ** 3)  # mean motion of the target's orbit
+    nu = target_kep[5]  # true anomaly of the target
+
+    omega = n * (1 + e * jnp.cos(nu)) ** 2 / (1 - e**2) ** (3 / 2)
 
     inertial_position = C_io @ chaser_lvlh[:3] + target_cart[:3]
     inertial_velocity = (
