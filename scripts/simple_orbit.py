@@ -9,7 +9,7 @@ initial_chaser_lvlh = np.array([1000, 1000, 0, 0, 0, 0])  # x, y, z, vx, vy, vz
 
 orbit_period = 2 * np.pi * np.sqrt(initial_target_kep[0] ** 3 / 3.986e14)
 
-t_eval = np.linspace(0, 2 * orbit_period, 200)
+t_eval = np.linspace(0, 1.25 * orbit_period, 200)
 
 Q = np.block(
     [
@@ -22,7 +22,7 @@ R = np.eye(3) * 0.1
 
 def reference(t: float) -> np.ndarray:
     # simple circular reference trajectory in LVLH frame
-    return np.zeros(6)
+    return np.array([0, 200, 0, 0, 0, 0])
 
 
 target_states, chaser_lvlh, control = simulate(
@@ -59,9 +59,9 @@ _, chaser_lvlh_hcw, control_hcw = simulate(
 )
 
 
-control_error = chaser_lvlh - np.zeros(6)
-control_error_hcw = chaser_lvlh_hcw - np.zeros(6)
-control_error_coarsegrid = chaser_coarsegrid - np.zeros(6)
+control_error = chaser_lvlh - reference(t_eval).T
+control_error_hcw = chaser_lvlh_hcw - reference(t_eval).T
+control_error_coarsegrid = chaser_coarsegrid - reference(t_eval).T
 tot_dv = np.trapezoid(np.linalg.norm(control, axis=1), t_eval)
 tot_dv_hcw = np.trapezoid(np.linalg.norm(control_hcw, axis=1), t_eval)
 tot_dv_coarsegrid = np.trapezoid(np.linalg.norm(control_coarsegrid, axis=1), t_eval)
