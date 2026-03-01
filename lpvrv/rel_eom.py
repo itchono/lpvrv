@@ -47,6 +47,84 @@ def th_lpv(h: float, e: float, theta: float) -> tuple[np.ndarray, np.ndarray]:
     return A, B
 
 
+def th_lpv_polytopic(
+    h: float, e: float, rho: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Produces polytopic LPV system matrices A(rho), B(rho) for the
+    Tschauner-Hempel relative motion model.
+
+    Parameters
+    ----------
+    h : float
+        Angular momentum in nondimensional units.
+    e : float
+        Eccentricity of the target's orbit.
+    rho : np.ndarray
+        Vector of scheduling parameters.
+        rho[0] = 1/r**3
+        rho[1] = h/r**2
+        rho[2] = h**2/r**4
+        rho[3] = sin(theta)/r**3
+
+    Returns
+    -------
+    A : np.ndarray
+        The state matrix of the LPV system at the given rho.
+    B : np.ndarray
+        The input matrix of the LPV system at the given rho.
+    """
+    rho0, rho1, rho2, rho3 = rho
+
+    a_xx = 2 * rho0 + rho2
+    a_xy = -2 * e * rho3
+    a_xyd = 2 * rho1
+    a_yx = 2 * e * rho3
+    a_yy = rho2 - rho0
+    a_ydx = -2 * rho1
+    a_zz = -rho0
+
+    A = np.array(
+        [
+            [0, 0, 0, 1, 0, 0],
+            [0, 0, 0, 0, 1, 0],
+            [0, 0, 0, 0, 0, 1],
+            [a_xx, a_xy, 0, 0, a_xyd, 0],
+            [a_yx, a_yy, 0, a_ydx, 0, 0],
+            [0, 0, a_zz, 0, 0, 0],
+        ]
+    )
+    B = np.block([[np.zeros((3, 3))], [np.eye(3)]])
+    return A, B
+
+
+def get_rho_from_theta(h: float, e: float, theta: float) -> np.ndarray:
+    """
+    Computes the vector of scheduling parameters rho from the target's
+    orbital elements.
+
+    Parameters
+    ----------
+    h : float
+        Angular momentum in nondimensional units.
+    e : float
+        Eccentricity of the target's orbit.
+    theta : float
+        True anomaly of the target's orbit in radians.
+
+    Returns
+    -------
+    rho : np.ndarray
+        Vector of scheduling parameters.
+    """
+    r = h**2 / (1 + e * np.cos(theta))
+    rho0 = 1 / r**3
+    rho1 = h / r**2
+    rho2 = h**2 / r**4
+    rho3 = np.sin(theta) / r**3
+    return np.array([rho0, rho1, rho2, rho3])
+
+
 def hcw_lti(h: float) -> tuple[np.ndarray, np.ndarray]:
     """
     Produces LTI system matrices A, B for the Hill-Clohessy-Wiltshire

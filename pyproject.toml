@@ -4,4 +4,4 @@ version = "0.1.0"
 description = "H infinity LPV gain scheduled control of relative spacecraft motion"
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = ["jax", "scipy", "matplotlib"]
+dependencies = ["jax", "scipy", "matplotlib", "slycot", "control", "pytest"]

@@ -25,7 +25,6 @@ def test_cartesian_lvlh_conversion():
 
     rel_velocity = chaser_lvlh[3:]
     expected_rel_velocity = np.array([-20, 20, -5]) / (LU / TU)
-    breakpoint()
 
     assert rel_pos == approx(expected_rel_pos, abs=1e-5)
     assert rel_velocity == approx(expected_rel_velocity, abs=1e-5)

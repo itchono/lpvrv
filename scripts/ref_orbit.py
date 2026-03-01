@@ -1,6 +1,7 @@
 import numpy as np
 from lpvrv.constants import MU_EARTH
 from lpvrv.rel_motion import get_elliptical_reference
+from lpvrv.signals import l2_norm
 from lpvrv.sim import simulate
 from matplotlib import pyplot as plt
 
@@ -20,7 +21,7 @@ Q = np.block(
         [np.zeros((3, 3)), np.eye(3) * 10],
     ]
 )
-R = np.eye(3) * 0.1
+R = np.eye(3) * 0.01
 
 
 reference = get_elliptical_reference(
@@ -37,7 +38,7 @@ target_states, chaser_lvlh, control = simulate(
     Q=Q,
     R=R,
     reference=reference,
-    controller="none",
+    controller="hcw_lqr",
     n_grid=11,
     use_j2=True,
 )
@@ -51,8 +52,10 @@ control_error = chaser_lvlh - ref_traj
 tot_dv = np.trapezoid(np.linalg.norm(control, axis=1), t_eval)
 print(f"Total delta-v: {tot_dv:.3e} m/s")
 
-l2_err = np.trapezoid(np.linalg.norm(control_error[:, :3], axis=1), t_eval)
-print(f"L2 position error: {l2_err:.3e} m")
+l2_tracking_err = l2_norm(t_eval, np.linalg.norm(control_error[:, :3], axis=1))
+l2_control_effort = l2_norm(t_eval, np.linalg.norm(control, axis=1))
+print(f"L2 tracking error: {l2_tracking_err:.3e} m * s")
+print(f"L2 control effort: {l2_control_effort:.3e} m/s")
 
 
 plt.figure(layout="constrained", figsize=(12, 6))
