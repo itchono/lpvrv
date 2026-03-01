@@ -133,6 +133,12 @@ def simulate(
     chaser_y0_nd = chaser_y0 / np.array([LU, LU, LU, LU / TU, LU / TU, LU / TU])
     chaser_cart0 = lvlh_to_cartesian(chaser_y0_nd, target_cart0)
 
+    chaser_y0_roundtrip = cartesian_to_lvlh(chaser_cart0, target_cart0)
+
+    # compare velocity components of original and round-tripped chaser state
+    print("Original chaser state (LVLH):", chaser_y0_nd[3:])
+    print("Round-tripped chaser state (LVLH):", chaser_y0_roundtrip[3:])
+
     sol = solve_ivp(
         ode,
         (t_eval[0], t_eval[-1]),

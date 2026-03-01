@@ -132,13 +132,10 @@ def get_elliptical_reference(
     )
 
     def reference_fcn(t: float) -> jnp.ndarray:
-        t_nd = t / TU
+        t_nd = (t / TU) % (2 * np.pi)
 
         return jnp.array(
-            [
-                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_sol[:, i], period=2 * np.pi)
-                for i in range(6)
-            ]
+            [jnp.interp(t_nd, t_eval_nd, chaser_lvlh_sol[:, i]) for i in range(6)]
         ) * jnp.array([LU, LU, LU, LU / TU, LU / TU, LU / TU])
 
     return reference_fcn

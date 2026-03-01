@@ -4,7 +4,10 @@ from lpvrv.rel_motion import get_elliptical_reference
 from lpvrv.sim import simulate
 from matplotlib import pyplot as plt
 
-initial_target_kep = np.array([8000e3, 0.0, 0, 0, 0, 0])  # a, e, i, Omega, omega, M
+# molniya orbit
+initial_target_kep = np.array(
+    [26553.4e3, 0.740969, np.radians(63.4), 0, np.radians(270), 0]
+)  # a, e, i, Omega, omega, theta
 
 
 orbit_period = 2 * np.pi * np.sqrt(initial_target_kep[0] ** 3 / 3.986e14)
@@ -21,13 +24,11 @@ R = np.eye(3) * 0.1
 
 
 reference = get_elliptical_reference(
-    initial_target_kep, 500 / 8000e3, np.pi / 6, np.pi / 6, 0, 0, 5000
+    initial_target_kep, 100 / initial_target_kep[0], np.pi / 6, np.pi / 6, 0, 0, 5000
 )
 print("Finished getting reference")
 
-initial_chaser_lvlh = reference(0) + np.array(
-    [100, 0, 0, 0, 0, 0]
-)  # small offset in x direction
+initial_chaser_lvlh = reference(0)
 
 target_states, chaser_lvlh, control = simulate(
     initial_target_kep,
@@ -36,9 +37,9 @@ target_states, chaser_lvlh, control = simulate(
     Q=Q,
     R=R,
     reference=reference,
-    controller="hcw_lqr",
+    controller="none",
     n_grid=20,
-    use_j2=True,
+    # use_j2=True,
 )
 
 LU = initial_target_kep[0]
@@ -48,10 +49,10 @@ ref_traj = np.array([reference(t) for t in t_eval])
 
 control_error = chaser_lvlh - ref_traj
 tot_dv = np.trapezoid(np.linalg.norm(control, axis=1), t_eval)
-print(f"Total delta-v: {tot_dv:.2f} m/s")
+print(f"Total delta-v: {tot_dv:.3e} m/s")
 
 l2_err = np.trapezoid(np.linalg.norm(control_error[:, :3], axis=1), t_eval)
-print(f"L2 position error: {l2_err:.2f} m")
+print(f"L2 position error: {l2_err:.3e} m")
 
 
 plt.figure(layout="constrained", figsize=(12, 6))

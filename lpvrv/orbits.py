@@ -105,15 +105,14 @@ def cartesian_to_lvlh(
     C_io = lvlh_frame(target_cart)
 
     h = jnp.cross(target_cart[:3], target_cart[3:])
-    h = jnp.linalg.norm(h)
     r = jnp.linalg.norm(target_cart[:3])
-    omega = h / r**2  # orbital angular velocity of the target
+    omega = h / r**2  # orbital angular velocity of the target in inertial frame
 
     lvlh_position = C_io.T @ (chaser_cart[:3] - target_cart[:3])
-    inertial_velocity_diff = C_io.T @ (chaser_cart[3:] - target_cart[3:])
-
-    lvlh_velocity = inertial_velocity_diff - jnp.cross(
-        jnp.array([0, 0, omega]), lvlh_position
+    lvlh_velocity = C_io.T @ (
+        chaser_cart[3:]
+        - target_cart[3:]
+        - jnp.cross(omega, chaser_cart[:3] - target_cart[:3])
     )
 
     return jnp.concatenate([lvlh_position, lvlh_velocity])
@@ -124,20 +123,17 @@ def lvlh_to_cartesian(
 ) -> jnp.ndarray:
     # fit keplerian orbit to target cartesian state to get the LVLH frame
     C_io = lvlh_frame(target_cart)
-    target_kep = cartesian_to_keplerian(target_cart)
 
-    e = target_kep[1]
-    n = sqrt(1 / target_kep[0] ** 3)  # mean motion of the target's orbit
-    nu = target_kep[5]  # true anomaly of the target
+    h = jnp.cross(target_cart[:3], target_cart[3:])
+    r = jnp.linalg.norm(target_cart[:3])
+    omega = h / r**2  # orbital angular velocity of the target in inertial frame
 
-    omega = n * (1 + e * jnp.cos(nu)) ** 2 / (1 - e**2) ** (3 / 2)
+    inertial_rel_position = C_io @ chaser_lvlh[:3]
 
-    inertial_position = C_io @ chaser_lvlh[:3] + target_cart[:3]
-    inertial_velocity = (
-        C_io @ chaser_lvlh[3:]
-        + target_cart[3:]
-        + jnp.cross(jnp.array([0, 0, omega]), C_io @ chaser_lvlh[:3])
-    )
+    inertial_position = inertial_rel_position + target_cart[:3]
+
+    rel_velocity = C_io @ chaser_lvlh[3:] + jnp.cross(omega, inertial_rel_position)
+    inertial_velocity = rel_velocity + target_cart[3:]
 
     return jnp.concatenate([inertial_position, inertial_velocity])
 
