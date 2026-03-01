@@ -42,14 +42,14 @@ def get_elliptical_reference(
     t_eval_nd = t_eval / TU
 
     e = target_kep0[1]
-    nu = target_kep0[5]
+    nu_0 = target_kep0[5]
     target_cart = keplerian_to_cartesian(target_kep0_nd)
     r_target = np.linalg.norm(target_cart[:3])
 
     R_Q_P = np.array(
         [
-            [np.cos(nu), np.sin(nu), 0],
-            [-np.sin(nu), np.cos(nu), 0],
+            [np.cos(nu_0), np.sin(nu_0), 0],
+            [-np.sin(nu_0), np.cos(nu_0), 0],
             [0, 0, 1],
         ]
     )
@@ -62,8 +62,8 @@ def get_elliptical_reference(
         ]
     )
     P_r_D = R_Q_P.T @ R_r_D
-    P_r_C = np.array([r_target * np.cos(nu), r_target * np.sin(nu), 0])
-    P_v_C = np.array([-np.sin(nu), e + np.cos(nu), 0]) * np.sqrt(
+    P_r_C = np.array([r_target * np.cos(nu_0), r_target * np.sin(nu_0), 0])
+    P_v_C = np.array([-np.sin(nu_0), e + np.cos(nu_0), 0]) * np.sqrt(
         1 / (target_kep0_nd[0] * (1 - e**2))
     )
 
@@ -122,8 +122,8 @@ def get_elliptical_reference(
         )
         omega_i = n * (1 + e * jnp.cos(nu)) ** 2 / (1 - e**2) ** (3 / 2)
 
-        H_delta_r = (R_Q_P_i @ P_delta_r.T).T
-        H_delta_v = R_Q_P_i @ P_delta_v.T - omega_i * jnp.array(
+        H_delta_r = R_Q_P_i @ P_delta_r
+        H_delta_v = R_Q_P_i @ P_delta_v - omega_i * jnp.array(
             [-P_delta_r[1], P_delta_r[0], 0]
         )
 
@@ -132,9 +132,16 @@ def get_elliptical_reference(
     chaser_lvlh_hist = jax.vmap(convert_hist_to_lvlh)(
         P_delta_r_hist, P_delta_v_hist, nu_hist
     )
+    breakpoint()
+
+    # fix velocities using numerical diff
+    chaser_lvlh_hist = chaser_lvlh_hist.at[1:, 3:].set(
+        np.diff(chaser_lvlh_hist[:, :3], axis=0) / (t_eval_nd[1] - t_eval_nd[0])
+    )
     period_nd = 2 * np.pi / n
 
     def reference_fcn(t: float) -> jnp.ndarray:
+        # INTERP IS CAUSING ISSUES!
         t_nd = t / TU  # Convert to non-dimensional time
         return jnp.array(
             [
@@ -144,15 +151,9 @@ def get_elliptical_reference(
                 * LU,
                 jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 2], period=period_nd)
                 * LU,
-                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 3], period=period_nd)
-                * LU
-                / TU,
-                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 4], period=period_nd)
-                * LU
-                / TU,
-                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 5], period=period_nd)
-                * LU
-                / TU,
+                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 3], period=period_nd),
+                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 4], period=period_nd),
+                jnp.interp(t_nd, t_eval_nd, chaser_lvlh_hist[:, 5], period=period_nd),
             ]
         )
 

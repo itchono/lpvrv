@@ -13,7 +13,9 @@ from .orbits import (
     keplerian_to_cartesian,
     lvlh_frame,
     lvlh_to_cartesian,
+    true_anomaly_from_time,
 )
+from .rel_eom import hcw_lti
 
 
 def get_dyn(target_kep0: np.ndarray, LU: float, TU: float, **kwargs):
@@ -62,6 +64,7 @@ def get_dyn(target_kep0: np.ndarray, LU: float, TU: float, **kwargs):
         target_cart_dot = twobp(target_cart)
 
         if use_j2:
+            print("J2 perturbation enabled.")
             chaser_cart_dot = chaser_cart_dot + jnp.concatenate(
                 (np.zeros(3), j2_perturbation(chaser_cart, LU))
             )
@@ -89,9 +92,10 @@ def postprocess_sim(
         chaser_states, target_states
     )
 
-    target_states[:, :3] *= LU
-    target_states[:, 3:] *= LU / TU
-    chaser_lvlh = chaser_lvlh * np.array([LU, LU, LU, LU / TU, LU / TU, LU / TU])
+    scale_array = np.array([LU, LU, LU, LU / TU, LU / TU, LU / TU])
+
+    target_states = target_states * scale_array
+    chaser_lvlh = chaser_lvlh * scale_array
 
     return target_states, chaser_lvlh, control
 
@@ -100,7 +104,6 @@ def simulate(
     target_kep0: np.ndarray,
     chaser_y0: np.ndarray,
     t_eval: np.ndarray,
-    init_state: str = "lvlh",
     **control_kwargs,
 ):
     """
@@ -141,3 +144,82 @@ def simulate(
     print(f"Solve completed in {sol.nfev} fevs.")
 
     return postprocess_sim(sol.t, sol.y.T, LU, TU, control_fcn)
+
+
+def simulate_hcw(
+    target_kep0: np.ndarray,
+    chaser_y0: np.ndarray,
+    t_eval: np.ndarray,
+    **control_kwargs,
+):
+    """
+    Simulate formation flight using the HCW relative equations of motion.
+
+    Parameters
+    ----------
+    target_kep0 : Array
+        Initial Keplerian elements of the target [a(m), e, i(rad), Omega(rad), omega(rad), theta(rad)].
+    chaser_y0 : Array
+        Initial relative state of the chaser in the LVLH frame [x, y, z, vx, vy, vz] (m and m/s).
+    t_eval : Array
+        Time points at which to evaluate the solution (s).
+
+    """
+    # nondimensionalize initial conditions based on target's initial conditions
+    LU = target_kep0[0]
+    TU = np.sqrt(LU**3 / MU_EARTH)
+
+    target_kep0_nd = target_kep0 / np.array([LU, 1, 1, 1, 1, 1])
+    t_eval_nd = t_eval / TU
+    chaser_y0_nd = chaser_y0 / np.array([LU, LU, LU, LU / TU, LU / TU, LU / TU])
+
+    # design controller
+    Q = control_kwargs.get("Q", np.eye(6))
+    R = control_kwargs.get("R", np.eye(3))
+    ref_fcn = control_kwargs["reference"]
+
+    controller = (
+        get_hcw_lqr_controller(target_kep0_nd, Q, R)
+        if control_kwargs.get("controller", "hcw_lqr") == "hcw_lqr"
+        else lambda chaser, ref, theta: jnp.zeros(3)
+    )
+
+    # get HCW dynamics
+    a_nd, e_nd = target_kep0_nd[:2]
+    h_nd = np.sqrt(a_nd * (1 - e_nd**2))
+    A, B = hcw_lti(h_nd)
+
+    def ode(t: float, y: np.ndarray) -> np.ndarray:
+        ref = ref_fcn(t * TU) / np.array([LU, LU, LU, LU / TU, LU / TU, LU / TU])
+        theta = true_anomaly_from_time(t, a_nd, e_nd)
+        u = controller(y, ref, theta)
+        return A @ y + B @ u
+
+    sol = solve_ivp(
+        ode,
+        (t_eval_nd[0], t_eval_nd[-1]),
+        chaser_y0_nd,
+        t_eval=t_eval_nd,
+        rtol=1e-9,
+        atol=1e-9,
+    )
+    print(f"Solve completed in {sol.nfev} fevs.")
+
+    # Post-process
+    chaser_lvlh = sol.y.T * np.array([LU, LU, LU, LU / TU, LU / TU, LU / TU])
+
+    # Compute target states
+    thetas = jax.vmap(true_anomaly_from_time, in_axes=(0, None, None))(
+        t_eval_nd, a_nd, e_nd
+    )
+    target_kep_t = np.tile(target_kep0_nd, (len(t_eval), 1))
+    target_kep_t[:, 5] = thetas
+    target_states_nd = jax.vmap(keplerian_to_cartesian)(target_kep_t)
+    target_states = target_states_nd * np.array([LU, LU, LU, LU / TU, LU / TU, LU / TU])
+
+    # Compute control history
+    refs = jax.vmap(ref_fcn)(t_eval) / np.array([LU, LU, LU, LU / TU, LU / TU, LU / TU])
+    control = jax.vmap(controller)(sol.y.T, refs, thetas)
+    control = control * LU / TU**2
+
+    return target_states, chaser_lvlh, control

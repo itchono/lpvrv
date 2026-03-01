@@ -4,7 +4,7 @@ from lpvrv.rel_motion import get_elliptical_reference
 from lpvrv.sim import simulate
 from matplotlib import pyplot as plt
 
-initial_target_kep = np.array([8000e3, 0.0, 0, 0, 0, 0])  # a, e, i, Omega, omega, M
+initial_target_kep = np.array([8000e3, 0.5, 0, 0, 0, 0])  # a, e, i, Omega, omega, M
 
 
 orbit_period = 2 * np.pi * np.sqrt(initial_target_kep[0] ** 3 / 3.986e14)
@@ -13,17 +13,17 @@ t_eval = np.linspace(0, 2 * orbit_period, 200)
 
 Q = np.block(
     [
-        [np.eye(3) * 10, np.zeros((3, 3))],
-        [np.zeros((3, 3)), np.eye(3) * 1],
+        [np.eye(3) * 100, np.zeros((3, 3))],
+        [np.zeros((3, 3)), np.eye(3) * 10],
     ]
 )
-R = np.eye(3) * 0.01
+R = np.eye(3) * 1e-6
 
+t_ref = np.linspace(0, orbit_period, 1000)
 
-t_eval_ref = np.linspace(0, orbit_period, 10000)
 
 reference = get_elliptical_reference(
-    initial_target_kep, t_eval_ref, 1.5e-6, np.pi / 6, np.pi / 6, 0, 0
+    initial_target_kep, t_ref, 500 / 8000e3, np.pi / 6, np.pi / 6, 0, 0
 )
 print("Finished getting reference")
 
@@ -37,12 +37,14 @@ target_states, chaser_lvlh, control = simulate(
     R=R,
     reference=reference,
     controller="none",
-    n_grid=100,
+    n_grid=20,
 )
 
 LU = initial_target_kep[0]
 TU = np.sqrt(LU**3 / MU_EARTH)
 ref_traj = np.array([reference(t) for t in t_eval])
+
+
 control_error = chaser_lvlh - ref_traj
 tot_dv = np.trapezoid(np.linalg.norm(control, axis=1), t_eval)
 print(f"Total delta-v: {tot_dv:.2f} m/s")
@@ -63,7 +65,7 @@ plt.grid()
 
 plt.subplot(1, 2, 2, projection="3d")
 plt.plot(chaser_lvlh[:, 0], chaser_lvlh[:, 1], chaser_lvlh[:, 2])
-plt.plot(ref_traj[:, 0], ref_traj[:, 1], ref_traj[:, 2], linestyle="--")
+plt.plot(ref_traj[:, 0], ref_traj[:, 1], ref_traj[:, 2], linestyle=":")
 plt.xlabel("x (m)")
 plt.ylabel("y (m)")
 plt.title("Chaser Trajectory in LVLH Frame")
@@ -94,4 +96,31 @@ plt.xlabel("Time (s)")
 plt.ylabel("Control Magnitude (m/s^2)")
 plt.title("Control Effort Over Time")
 plt.grid()
+
+plt.figure()
+plt.subplot(3, 1, 1)
+plt.plot(t_eval, ref_traj[:, 0])
+plt.plot(t_eval, chaser_lvlh[:, 0], linestyle=":")
+
+plt.subplot(3, 1, 2)
+plt.plot(t_eval, ref_traj[:, 1])
+plt.plot(t_eval, chaser_lvlh[:, 1], linestyle=":")
+
+plt.subplot(3, 1, 3)
+plt.plot(t_eval, ref_traj[:, 2])
+plt.plot(t_eval, chaser_lvlh[:, 2], linestyle=":")
+
+plt.figure()
+plt.subplot(3, 1, 1)
+plt.plot(t_eval, ref_traj[:, 3])
+plt.plot(t_eval, chaser_lvlh[:, 3], linestyle=":")
+
+plt.subplot(3, 1, 2)
+plt.plot(t_eval, ref_traj[:, 4])
+plt.plot(t_eval, chaser_lvlh[:, 4], linestyle=":")
+
+plt.subplot(3, 1, 3)
+plt.plot(t_eval, ref_traj[:, 5])
+plt.plot(t_eval, chaser_lvlh[:, 5], linestyle=":")
+
 plt.show()

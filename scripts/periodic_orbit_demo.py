@@ -16,7 +16,7 @@ t_eval = np.linspace(0, orbit_period, 500)
 
 # Get the reference trajectory function
 reference_fcn = get_elliptical_reference(
-    initial_target_kep, t_eval, 1.5e-6, np.pi / 6, np.pi / 6, 0, 0
+    initial_target_kep, t_eval, 1.5e-6, 0, 0, -5.5e-3, 0
 )
 
 # Evaluate the trajectory at the given time points
