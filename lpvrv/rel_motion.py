@@ -15,12 +15,12 @@ from .orbits import (
 
 def get_elliptical_reference(
     target_kep0: np.ndarray,
-    t_eval: np.ndarray,
     delta_r: float,
     alpha: float,
     beta: float,
     phi_v: float,
     delta_lambda: float,
+    n_interp: int = 1000,
 ):
     """
     Generates a periodic relative orbit reference trajectory based on the
@@ -64,7 +64,7 @@ def get_elliptical_reference(
     LU = target_kep0[0]
     TU = np.sqrt(LU**3 / MU_EARTH)
     target_kep0_nd = target_kep0 / np.array([LU, 1, 1, 1, 1, 1])
-    t_eval_nd = t_eval / TU
+    t_eval_nd = jnp.linspace(0, 2 * np.pi, n_interp)
 
     e = target_kep0[1]
     nu_0 = target_kep0[5]

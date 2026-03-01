@@ -4,7 +4,7 @@ from lpvrv.rel_motion import get_elliptical_reference
 from lpvrv.sim import simulate
 from matplotlib import pyplot as plt
 
-initial_target_kep = np.array([8000e3, 0.5, 0, 0, 0, 0])  # a, e, i, Omega, omega, M
+initial_target_kep = np.array([8000e3, 0.0, 0, 0, 0, 0])  # a, e, i, Omega, omega, M
 
 
 orbit_period = 2 * np.pi * np.sqrt(initial_target_kep[0] ** 3 / 3.986e14)
@@ -17,17 +17,17 @@ Q = np.block(
         [np.zeros((3, 3)), np.eye(3) * 10],
     ]
 )
-R = np.eye(3) * 1e-6
-
-t_ref = np.linspace(0, orbit_period, 1000)
+R = np.eye(3) * 0.1
 
 
 reference = get_elliptical_reference(
-    initial_target_kep, t_ref, 500 / 8000e3, np.pi / 6, np.pi / 6, 0, 0
+    initial_target_kep, 500 / 8000e3, np.pi / 6, np.pi / 6, 0, 0, 5000
 )
 print("Finished getting reference")
 
-initial_chaser_lvlh = reference(0)
+initial_chaser_lvlh = reference(0) + np.array(
+    [100, 0, 0, 0, 0, 0]
+)  # small offset in x direction
 
 target_states, chaser_lvlh, control = simulate(
     initial_target_kep,
@@ -36,8 +36,9 @@ target_states, chaser_lvlh, control = simulate(
     Q=Q,
     R=R,
     reference=reference,
-    controller="none",
+    controller="hcw_lqr",
     n_grid=20,
+    use_j2=True,
 )
 
 LU = initial_target_kep[0]
