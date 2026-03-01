@@ -8,7 +8,7 @@ from lpvrv.rel_motion import get_elliptical_reference
 from matplotlib import pyplot as plt
 
 # Define initial conditions for the target spacecraft (Molniya orbit)
-initial_target_kep = np.array([8000e3, 0.7, 0, 0, 0, 0.5])  # a, e, i, Omega, omega, M
+initial_target_kep = np.array([8000e3, 0.7, 0, 0, 0, 0.0])  # a, e, i, Omega, omega, M
 
 # Time array for one orbit period
 orbit_period = 2 * np.pi * np.sqrt(initial_target_kep[0] ** 3 / 3.986e14)

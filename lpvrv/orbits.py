@@ -103,10 +103,10 @@ def cartesian_to_lvlh(
 ) -> jnp.ndarray:
     # fit keplerian orbit to target cartesian state to get the LVLH frame
     C_io = lvlh_frame(target_cart)
-    target_kep = cartesian_to_keplerian(target_cart)
 
-    h = sqrt(target_kep[0])
-    r = jnp.linalg.norm(target_cart[:3], ord=2)
+    h = jnp.cross(target_cart[:3], target_cart[3:])
+    h = jnp.linalg.norm(h)
+    r = jnp.linalg.norm(target_cart[:3])
     omega = h / r**2  # orbital angular velocity of the target
 
     lvlh_position = C_io.T @ (chaser_cart[:3] - target_cart[:3])
