@@ -12,7 +12,7 @@ initial_target_kep = np.array(
 
 orbit_period = 2 * np.pi * np.sqrt(initial_target_kep[0] ** 3 / 3.986e14)
 
-t_eval = np.linspace(0, 2 * orbit_period, 200)
+t_eval = np.linspace(0, 2 * orbit_period, 1000)
 
 Q = np.block(
     [
@@ -38,8 +38,8 @@ target_states, chaser_lvlh, control = simulate(
     R=R,
     reference=reference,
     controller="none",
-    n_grid=20,
-    # use_j2=True,
+    n_grid=11,
+    use_j2=True,
 )
 
 LU = initial_target_kep[0]
