@@ -6,7 +6,6 @@ from scipy.integrate import solve_ivp
 from lpvrv.constants import MU_EARTH
 
 from .abs_eom import j2_perturbation, twobp
-from .control import get_hcw_lqr_controller, get_th_gs_lqr_controller
 from .orbits import (
     cartesian_to_keplerian,
     cartesian_to_lvlh,
@@ -16,6 +15,8 @@ from .orbits import (
     true_anomaly_from_time,
 )
 from .rel_eom import hcw_lti
+from .robust_control import get_hcw_hinf_controller
+from .simple_control import get_hcw_lqr_controller, get_th_gs_lqr_controller
 
 
 def get_dyn(target_kep0: np.ndarray, LU: float, TU: float, **kwargs):
@@ -37,6 +38,9 @@ def get_dyn(target_kep0: np.ndarray, LU: float, TU: float, **kwargs):
             print("Using TH GSLQR controller.")
             n_grid = kwargs["n_grid"]
             controller = get_th_gs_lqr_controller(target_kep0, Q, R, n_grid)
+        case "hcw_hinf":
+            print("Using HCW H-infinity controller.")
+            controller = get_hcw_hinf_controller(target_kep0, Q, R)
         case "none":
             print("No control will be applied.")
             controller = lambda chaser, ref, theta: jnp.zeros(3)

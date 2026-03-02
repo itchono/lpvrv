@@ -13,7 +13,7 @@ initial_target_kep = np.array(
 
 orbit_period = 2 * np.pi * np.sqrt(initial_target_kep[0] ** 3 / 3.986e14)
 
-t_eval = np.linspace(0, 2 * orbit_period, 1000)
+t_eval = np.linspace(0, 4 * orbit_period, 1000)
 
 Q = np.block(
     [
@@ -21,7 +21,7 @@ Q = np.block(
         [np.zeros((3, 3)), np.eye(3) * 10],
     ]
 )
-R = np.eye(3) * 0.01
+R = np.eye(3)
 
 
 reference = get_elliptical_reference(
@@ -38,8 +38,7 @@ target_states, chaser_lvlh, control = simulate(
     Q=Q,
     R=R,
     reference=reference,
-    controller="hcw_lqr",
-    n_grid=11,
+    controller="hcw_hinf",
     use_j2=True,
 )
 
@@ -49,6 +48,7 @@ ref_traj = np.array([reference(t) for t in t_eval])
 
 
 control_error = chaser_lvlh - ref_traj
+
 tot_dv = np.trapezoid(np.linalg.norm(control, axis=1), t_eval)
 print(f"Total delta-v: {tot_dv:.3e} m/s")
 
