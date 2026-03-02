@@ -2,7 +2,7 @@ import numpy as np
 from lpvrv.constants import MU_EARTH
 from lpvrv.rel_motion import get_elliptical_reference
 from lpvrv.signals import l2_norm
-from lpvrv.sim import simulate
+from lpvrv.sim import ControllerType, simulate
 from matplotlib import pyplot as plt
 
 # molniya orbit
@@ -21,7 +21,7 @@ Q = np.block(
         [np.zeros((3, 3)), np.eye(3) * 10],
     ]
 )
-R = np.eye(3)
+R = np.eye(3) * 0.1
 
 
 reference = get_elliptical_reference(
@@ -38,7 +38,8 @@ target_states, chaser_lvlh, control = simulate(
     Q=Q,
     R=R,
     reference=reference,
-    controller="hcw_hinf",
+    controller=ControllerType.POLY_HINF,
+    n_grid=5,
     use_j2=True,
 )
 

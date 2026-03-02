@@ -34,8 +34,7 @@ def lqr_synthesis(
     return K
 
 
-def get_hcw_lqr_controller(target_kep0, Q, R):
-    h = np.sqrt(target_kep0[0])
+def get_hcw_lqr_controller(h, Q, R):
     A, B = hcw_lti(h)
     K = lqr_synthesis(A, B, Q, R)
 
@@ -45,10 +44,7 @@ def get_hcw_lqr_controller(target_kep0, Q, R):
     return control_law
 
 
-def get_th_gs_lqr_controller(target_kep0, Q, R, n_grid):
-    h = np.sqrt(target_kep0[0])
-    e = target_kep0[1]
-
+def get_th_gs_lqr_controller(h, e, Q, R, n_grid):
     # synthesize LQR controller at a grid of different true anomalies
     theta_grid = np.linspace(0, 2 * np.pi, n_grid)
     K_grid = []
