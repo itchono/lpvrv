@@ -17,8 +17,40 @@ def lmi_for_hinf(
     Z: cvxpy.Variable,
 ):
     """
-    Constructs the LMI for the H-infinity
-    state-feedback synthesis problem.
+    Constructs the LMI for H-infinity state-feedback synthesis.
+
+    This function builds the LMI matrix based on Theorem 7.2, which is used
+    to find a state-feedback controller `K = Z * X^-1` that minimizes the H-infinity
+    norm of the closed-loop system.
+
+    The LMI is of the form:
+    [ (AX + BZ)^T + (AX + BZ)   B^T         (CzX + DzuZ)^T ]
+    [ B                         -gamma^2*I      Dzw^T          ] < 0
+    [ CzX + DzuZ                Dzw         -I             ]
+
+    where `X` and `Z` are matrix variables, and `gamma` is the performance level.
+
+    Parameters
+    ----------
+    A : np.ndarray
+        The state matrix of the linear system.
+    B : np.ndarray
+        The input matrix of the linear system.
+    Q : np.ndarray
+        The state weighting matrix for the performance output `z`.
+    R : np.ndarray
+        The control weighting matrix for the performance output `z`.
+    gam_sq : cvxpy.Variable
+        A CVXPY variable representing the square of `gamma`.
+    X : cvxpy.Variable
+        A CVXPY variable for the matrix `X > 0`.
+    Z : cvxpy.Variable
+        A CVXPY variable for the matrix `Z`.
+
+    Returns
+    -------
+    cvxpy.Expression
+        The CVXPY expression for the LMI.
     """
     n = A.shape[0]  # state dimension
     m = B.shape[1]  # input dimension
@@ -136,7 +168,29 @@ def hinf_synthesis(
 
 def get_hcw_hinf_controller(h: float, Q: np.ndarray, R: np.ndarray):
     """
-    Get a H-infinity controller for the HCW dynamics.
+    Computes an H-infinity controller for the HCW dynamics.
+
+    This function synthesizes a state-feedback controller for the linearized
+    Hill-Clohessy-Wiltshire (HCW) equations of relative motion. The controller
+    is designed to be robust to disturbances and model uncertainties, as
+    measured by the H-infinity norm.
+
+    Parameters
+    ----------
+    h : float
+        The specific angular momentum of the target orbit.
+    Q : np.ndarray
+        The state cost matrix for the pseudo-LQR objective. This matrix
+        penalizes deviations in the relative state.
+    R : np.ndarray
+        The control cost matrix for the pseudo-LQR objective. This matrix
+        penalizes the use of control effort.
+
+    Returns
+    -------
+    function
+        A control law function that takes the chaser state, target state,
+        and true anomaly, and returns the control input.
     """
     A, B = hcw_lti(h)
     K = hinf_synthesis(A, B, Q, R)
@@ -155,32 +209,40 @@ def polytopic_hinf_synthesis(
     eps: float = 1e-3,
 ):
     """
-    Solves the H-infinity state-feedback synthesis problem for a polytopic system.
+    Solves the H-infinity synthesis problem for a polytopic LPV system.
 
-    The system is defined by a set of vertices (A_i, B_i) for i = 1,...,N.
-    The controller K must stabilize all vertices and achieve the H-infinity performance.
+    This function finds a single state-feedback controller `K` that stabilizes
+    an entire family of linear systems defined by the vertices of a polytope.
+    The controller is robust in the sense that it guarantees H-infinity
+    performance for any system within the convex hull of the given vertices.
 
-    The LMI to be solved for each vertex is:
+    The synthesis is performed by solving a set of LMIs simultaneously for all
+    vertices of the polytope, using a common Lyapunov matrix `X`.
+
+    The LMI for each vertex `i` is:
     [ (A_iX + B_iZ)^T + (A_iX + B_iZ)   B_i^T         (CzX + DzuZ)^T ]
     [ B_i                         -gamma^2*I      Dzw^T          ] < 0
     [ CzX + DzuZ                Dzw         -I             ]
 
-    with X > 0.
+    with a common `X > 0`.
 
     Parameters
     ----------
     A_list : list of np.ndarray
-        List of state matrices for each vertex.
+        A list of state matrices, one for each vertex of the polytope.
     B_list : list of np.ndarray
-        List of input matrices for each vertex.
+        A list of input matrices, one for each vertex of the polytope.
     Q : np.ndarray
-        State cost matrix for the pseudo-LQR objective.
+        The state cost matrix for the pseudo-LQR objective.
     R : np.ndarray
-        Control cost matrix for the pseudo-LQR objective.
+        The control cost matrix for the pseudo-LQR objective.
+    eps : float
+        A small positive constant to ensure strict inequality in the LMIs.
+
     Returns
     -------
     K : np.ndarray
-        The state-feedback gain matrix that works for all vertices.
+        The robust state-feedback gain matrix.
     """
     n = A_list[0].shape[0]  # state dimension
     m = B_list[0].shape[1]  # input dimension
@@ -210,16 +272,32 @@ def polytopic_hinf_synthesis(
 
 def rho4_extrema(h, e):
     """
-    Computes the extrema of the 4th scheduling parameter rho_4 = sin(theta)/r^3
-    over one orbit, which is needed for the polytopic synthesis.
+    Computes the extrema of the scheduling parameter rho_4 = sin(theta)/r^3.
 
-    This is equivalent to a rootfinding problem
-    with the condition (1 + e cos(theta)) - 3 e sin(theta) tan(theta) = 0.
+    The fourth scheduling parameter, `rho_4`, is a function of the true
+    anomaly `theta` and the orbital radius `r`. To define the vertices of the
+    polytopic system for robust control design, we need to find the minimum
+    and maximum values of `rho_4` over one full orbit.
 
-    if we call that f(theta), then
-    f'(theta) = -e sin(theta) - 3 e cos(theta) tan(theta) - 3 e sin(theta) sec^2(theta)
+    This is equivalent to finding the roots of the derivative of `rho_4` with
+    respect to `theta`, which leads to the transcendental equation:
+    `(1 + e*cos(theta)) - 3*e*sin(theta)*tan(theta) = 0`.
 
-    and we can rootfind using Newton's method from an initial guess of pi/2.
+    This function solves this equation using Newton's method to find the
+    true anomalies at which the extrema occur, and then evaluates `rho_4` at
+    these points.
+
+    Parameters
+    ----------
+    h : float
+        The specific angular momentum of the target orbit.
+    e : float
+        The eccentricity of the target orbit.
+
+    Returns
+    -------
+    list[float]
+        A list containing the minimum and maximum values of `rho_4`.
     """
 
     if e == 0:
@@ -253,6 +331,35 @@ def rho4_extrema(h, e):
 
 
 def get_polytopic_hinf_controller(h, e, Q, R):
+    """
+    Computes a robust H-infinity controller for the TH dynamics.
+
+    This function designs a state-feedback controller for the Tschauner-Hempel
+    (TH) equations, which describe relative motion in an elliptic orbit. The
+    controller is synthesized using a polytopic approach to ensure stability
+    and performance over the entire orbit, accounting for the time-varying
+    nature of the dynamics.
+
+    The scheduling parameters `rho_1` to `rho_4` define a polytope, and the
+    controller is designed to be robust for all dynamics within this polytope.
+
+    Parameters
+    ----------
+    h : float
+        The specific angular momentum of the target orbit.
+    e : float
+        The eccentricity of the target orbit.
+    Q : np.ndarray
+        The state cost matrix for the pseudo-LQR objective.
+    R : np.ndarray
+        The control cost matrix for the pseudo-LQR objective.
+
+    Returns
+    -------
+    function
+        A control law function that takes the chaser state, target state,
+        and true anomaly, and returns the control input.
+    """
     # form vertices in "rho" space
     r_min = h**2 / (1 + e)
     r_max = h**2 / (1 - e)
@@ -282,32 +389,36 @@ def get_polytopic_hinf_controller(h, e, Q, R):
     return control_law
 
 
-def polytopic_gs_hinf_synthesis(A_list, B_list, Q, R):
+def polytopic_gs_hinf_synthesis(A_list, B_list, Q, R, eps: float = 1e-3):
     """
-    Solves the H-infinity state-feedback synthesis problem for a polytopic system
-    using gridding and vertex-separating synthesis.
+    Solves the H-infinity synthesis problem for a polytopic system
+    using a gain-scheduled approach.
 
-    This is a more conservative approach than the full polytopic synthesis, but can be
-    computationally more tractable for large systems.
+    This method designs a set of controllers, one for each vertex of the
+    polytope, and uses a common Lyapunov matrix `X` to ensure stability.
+    The resulting controller gains `K_i = Z_i * X^-1` can be scheduled
+    based on the system's position within the polytope.
 
-    The controller K is composed of multiple gains K_i, each designed for a specific vertex (A_i, B_i). The control law
-    is then a convex combination of the gains based on the current state or parameters, which is gain
-    scheduled across the vertices.
+    This approach is generally less conservative than finding a single robust
+    controller, but requires online scheduling of the controller gains.
 
     Parameters
     ----------
     A_list : list of np.ndarray
-        List of state matrices for each vertex.
+        A list of state matrices, one for each vertex of the polytope.
     B_list : list of np.ndarray
-        List of input matrices for each vertex.
+        A list of input matrices, one for each vertex of the polytope.
     Q : np.ndarray
-        State cost matrix for the pseudo-LQR objective.
+        The state cost matrix for the pseudo-LQR objective.
     R : np.ndarray
-        Control cost matrix for the pseudo-LQR objective.
+        The control cost matrix for the pseudo-LQR objective.
+    eps : float
+        A small positive constant to ensure strict inequality in the LMIs.
+
     Returns
     -------
     K_list : list of np.ndarray
-        List of state-feedback gain matrices, one for each vertex.
+        A list of state-feedback gain matrices, one for each vertex.
     """
     n = A_list[0].shape[0]  # state dimension
     m = B_list[0].shape[1]  # input dimension
@@ -321,3 +432,17 @@ def polytopic_gs_hinf_synthesis(A_list, B_list, Q, R):
 
     for A_i, B_i, Z_i in zip(A_list, B_list, Z_list):
         LMIs.append(lmi_for_hinf(A_i, B_i, Q, R, gam_sq, X, Z_i))
+
+    constraints = [X >> eps * np.eye(n)] + [
+        LMI << -eps * np.eye(LMI.shape[0]) for LMI in LMIs
+    ]
+    problem = cvxpy.Problem(cvxpy.Minimize(gam_sq), constraints)
+    problem.solve()
+    if problem.status not in ["infeasible", "unbounded"]:
+        print(f"Optimal gamma: {np.sqrt(gam_sq.value):.3f}")
+        K_list = [Z_i.value @ np.linalg.inv(X.value) for Z_i in Z_list]
+        return K_list
+    else:
+        raise ValueError(
+            "Polytopic gain-scheduled H-infinity synthesis LMI is infeasible."
+        )
