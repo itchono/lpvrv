@@ -75,6 +75,8 @@ plt.plot(ref_traj[:, 0], ref_traj[:, 1], ref_traj[:, 2], linestyle=":")
 plt.xlabel("x (m)")
 plt.ylabel("y (m)")
 plt.title("Chaser Trajectory in LVLH Frame")
+# rotate view for better visualization
+plt.gca().view_init(elev=30, azim=120)
 plt.axis("equal")
 plt.grid()
 
@@ -128,5 +130,45 @@ plt.plot(t_eval, chaser_lvlh[:, 4], linestyle=":")
 plt.subplot(3, 1, 3)
 plt.plot(t_eval, ref_traj[:, 5])
 plt.plot(t_eval, chaser_lvlh[:, 5], linestyle=":")
+
+
+## Report plots
+plt.style.use("lpvrv.clean_plot")
+# change fontsize to 11
+plt.rcParams["font.size"] = 11
+fig = plt.figure(layout="constrained", figsize=(10, 4))
+
+ax = fig.add_subplot(1, 2, 1, projection="3d")
+ax.plot(chaser_lvlh[:, 0], chaser_lvlh[:, 1], chaser_lvlh[:, 2], label="Chaser")
+ax.plot(
+    ref_traj[:, 0], ref_traj[:, 1], ref_traj[:, 2], linestyle=":", label="Reference"
+)
+ax.scatter3D([0], [0], [0], color="orange", label="Target", s=10)
+ax.legend()
+ax.set_xlabel("x (m)")
+ax.set_ylabel("y (m)")
+ax.set_zlabel("z (m)")
+ax.set_axis_off()
+
+# then, make 3 subplots on the right for the position err, vel error, control effort
+ax2 = fig.add_subplot(3, 2, 2)
+ax2.plot(t_eval, np.linalg.norm(control_error[:, :3], axis=1))
+ax2.set_ylabel("Pos. Err. (m)")
+ax2.set_title("Controller Performance")
+ax2.grid()
+ax3 = fig.add_subplot(3, 2, 4)
+ax3.plot(t_eval, np.linalg.norm(control_error[:, 3:], axis=1))
+ax3.set_ylabel("Vel. Err. (m/s)")
+ax3.grid()
+ax4 = fig.add_subplot(3, 2, 6)
+ax4.plot(
+    t_eval,
+    np.linalg.norm(control, axis=1),
+)
+ax4.set_xlabel("Time (s)")
+ax4.set_ylabel("Ctl. Effort (m/s^2)")
+ax4.grid()
+
+plt.savefig("ref_orbit.pdf", bbox_inches="tight")
 
 plt.show()

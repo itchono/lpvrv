@@ -1,5 +1,4 @@
 import numpy as np
-from lpvrv.constants import MU_EARTH
 from lpvrv.rel_motion import get_elliptical_reference
 from lpvrv.signals import l2_norm
 from lpvrv.sim import ControllerType, simulate
@@ -56,12 +55,14 @@ def benchmark_controller(**controller_kwargs) -> tuple[float, ...]:
 Benchmark cases:
 - HCW LQR
 - HCW H-infinity
+- Polytopic H-infinity
 - TH GSLQR with n_grid = 2, 5, 11, 21, 51, 101
 """
 
 kwarg_groups = [
     {"controller": ControllerType.HCW_LQR},
     {"controller": ControllerType.HCW_HINF},
+    {"controller": ControllerType.POLY_HINF},
     *[
         {"controller": ControllerType.TH_GS_LQR, "n_grid": n_grid}
         for n_grid in [3, 5, 7, 9, 11, 15, 21, 25, 31, 41, 51]
@@ -91,6 +92,15 @@ if __name__ == "__main__":
                 l2_tracking_err, color="red", label=r"LTI $\mathcal{H}_\infty$"
             )
             ax[1].axhline(tot_dv, color="red", label=r"LTI $\mathcal{H}_\infty$")
+        elif kwargs["controller"] == ControllerType.POLY_HINF:
+            ax[0].axhline(
+                l2_tracking_err,
+                color="purple",
+                label=r"Polytopic $\mathcal{H}_\infty$",
+            )
+            ax[1].axhline(
+                tot_dv, color="purple", label=r"Polytopic $\mathcal{H}_\infty$"
+            )
         elif kwargs["controller"] == ControllerType.TH_GS_LQR:
             n_grid = kwargs["n_grid"]
             ax[0].scatter(
@@ -107,14 +117,14 @@ if __name__ == "__main__":
             )
 
     ax[0].set_xlabel("Gain Scheduled LQR: # grid points")
-    ax[0].set_ylabel(r"$L^2$ Tracking Error")
-    ax[0].set_title("Tracking Performance")
+    ax[0].set_ylabel(r"$L^2$ Tracking Error (m * s)")
+    ax[0].set_title("Tracking Performance, 4 Orbits")
     ax[0].legend()
     ax[0].grid()
 
     ax[1].set_xlabel("Gain Scheduled LQR: # grid points")
-    ax[1].set_ylabel("Total Delta-V (m/s)")
-    ax[1].set_title("Fuel Cost")
+    ax[1].set_ylabel(r"$\Delta v$ Consumed (m/s)")
+    ax[1].set_title("Fuel Cost, 4 Orbits")
     ax[1].legend()
     ax[1].grid()
     plt.savefig("controller_sweep.pdf", bbox_inches="tight")
