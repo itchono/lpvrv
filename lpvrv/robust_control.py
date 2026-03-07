@@ -7,8 +7,6 @@ from scipy.linalg import sqrtm
 
 from .rel_eom import hcw_lti, th_lpv_polytopic
 
-LMI_EPS = 7e-4  # small positive constant to ensure strict inequalities in the LMIs
-
 
 def lmi_for_hinf(
     A: np.ndarray,
@@ -98,7 +96,7 @@ def hinf_synthesis(
     B: np.ndarray,
     Q: np.ndarray,
     R: np.ndarray,
-    eps: float = LMI_EPS,
+    eps: float,
 ):
     """
     Solves the H-infinity state-feedback synthesis problem using LMIs.
@@ -172,7 +170,7 @@ def hinf_synthesis(
         raise ValueError("H-infinity synthesis LMI is infeasible.")
 
 
-def get_hcw_hinf_controller(h: float, Q: np.ndarray, R: np.ndarray):
+def get_hcw_hinf_controller(h: float, Q: np.ndarray, R: np.ndarray, eps: float):
     """
     Computes an H-infinity controller for the HCW dynamics.
 
@@ -199,7 +197,7 @@ def get_hcw_hinf_controller(h: float, Q: np.ndarray, R: np.ndarray):
         and true anomaly, and returns the control input.
     """
     A, B = hcw_lti(h)
-    K = hinf_synthesis(A, B, Q, R)
+    K = hinf_synthesis(A, B, Q, R, eps)
 
     def control_law(chaser_lvlh, target_lvlh, theta):
         return K @ (chaser_lvlh - target_lvlh)
@@ -212,7 +210,7 @@ def polytopic_hinf_synthesis(
     B_list: list[np.ndarray],
     Q: np.ndarray,
     R: np.ndarray,
-    eps: float = LMI_EPS,
+    eps: float,
 ):
     """
     Solves the H-infinity synthesis problem for a polytopic LPV system.
@@ -345,7 +343,7 @@ def rho4_extrema(h, e):
     return sorted(rho_4_extrema)
 
 
-def get_polytopic_hinf_controller(h, e, Q, R):
+def get_polytopic_hinf_controller(h, e, Q, R, eps):
     """
     Computes a robust H-infinity controller for the TH dynamics.
 
@@ -396,7 +394,7 @@ def get_polytopic_hinf_controller(h, e, Q, R):
     AB_list = [th_lpv_polytopic(h, e, rho) for rho in rho_product]
     A_list, B_list = zip(*AB_list)
 
-    K = polytopic_hinf_synthesis(A_list, B_list, Q, R)
+    K = polytopic_hinf_synthesis(A_list, B_list, Q, R, eps)
 
     def control_law(chaser_lvlh, target_lvlh, theta):
         return K @ (chaser_lvlh - target_lvlh)
@@ -404,7 +402,7 @@ def get_polytopic_hinf_controller(h, e, Q, R):
     return control_law
 
 
-def polytopic_gs_hinf_synthesis(A_list, B_list, Q, R, eps: float = LMI_EPS):
+def polytopic_gs_hinf_synthesis(A_list, B_list, Q, R, eps):
     """
     Solves the H-infinity synthesis problem for a polytopic system
     using a gain-scheduled approach.
@@ -469,7 +467,7 @@ def polytopic_gs_hinf_synthesis(A_list, B_list, Q, R, eps: float = LMI_EPS):
         )
 
 
-def get_polytopic_gs_hinf_controller(h, e, Q, R):
+def get_polytopic_gs_hinf_controller(h, e, Q, R, eps):
     """
     Computes gain-scheduled H-infinity controllers for the TH dynamics.
 
@@ -511,7 +509,7 @@ def get_polytopic_gs_hinf_controller(h, e, Q, R):
     AB_list = [th_lpv_polytopic(h, e, rho) for rho in rho_product]
     A_list, B_list = zip(*AB_list)
 
-    K_list = polytopic_gs_hinf_synthesis(A_list, B_list, Q, R)
+    K_list = polytopic_gs_hinf_synthesis(A_list, B_list, Q, R, eps)
 
     def control_law(chaser_lvlh, target_lvlh, theta):
         # compute scheduling parameters at current theta

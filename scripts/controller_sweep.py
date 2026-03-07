@@ -16,11 +16,11 @@ t_eval = np.linspace(0, 4 * orbit_period, 1000)
 
 Q = np.block(
     [
-        [np.eye(3) * 100, np.zeros((3, 3))],
+        [np.eye(3) * 1, np.zeros((3, 3))],
         [np.zeros((3, 3)), np.eye(3) * 10],
     ]
 )
-R = np.eye(3) * 0.1
+R = np.eye(3) * 100
 
 reference = get_elliptical_reference(
     initial_target_kep, 100 / initial_target_kep[0], np.pi / 6, np.pi / 6, 0, 0, 5000
@@ -62,9 +62,9 @@ Benchmark cases:
 
 kwarg_groups = [
     {"controller": ControllerType.HCW_LQR},
-    {"controller": ControllerType.HCW_HINF},
-    {"controller": ControllerType.POLY_HINF},
-    {"controller": ControllerType.GS_HINF},
+    {"controller": ControllerType.HCW_HINF, "eps": 1e-4},
+    {"controller": ControllerType.POLY_HINF, "eps": 1e-4},
+    {"controller": ControllerType.GS_HINF, "eps": 1e-4},
     *[
         {"controller": ControllerType.TH_GS_LQR, "n_grid": n_grid}
         for n_grid in [3, 5, 7, 9, 11, 15, 21, 25, 31, 41, 51]

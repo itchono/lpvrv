@@ -60,13 +60,16 @@ def get_dyn(target_kep0: np.ndarray, LU: float, TU: float, **kwargs):
             controller = get_th_gs_lqr_controller(h0, e0, Q, R, n_grid)
         case ControllerType.HCW_HINF:
             print("Using HCW H-infinity controller.")
-            controller = get_hcw_hinf_controller(h0, Q, R)
+            eps = kwargs["eps"]
+            controller = get_hcw_hinf_controller(h0, Q, R, eps)
         case ControllerType.POLY_HINF:
             print("Using polytopic H-infinity controller.")
-            controller = get_polytopic_hinf_controller(h0, e0, Q, R)
+            eps = kwargs["eps"]
+            controller = get_polytopic_hinf_controller(h0, e0, Q, R, eps)
         case ControllerType.GS_HINF:
             print("Using gain-scheduled H-infinity controller.")
-            controller = get_polytopic_gs_hinf_controller(h0, e0, Q, R)
+            eps = kwargs["eps"]
+            controller = get_polytopic_gs_hinf_controller(h0, e0, Q, R, eps)
         case ControllerType.NONE:
             print("No control will be applied.")
             controller = lambda chaser, ref, theta: jnp.zeros(3)
@@ -149,7 +152,7 @@ def simulate(
 
     """
     # nondimensionalize initial conditions based on target's initial conditions
-    LU = target_kep0[0]
+    LU = 6378e3
     TU = np.sqrt(LU**3 / MU_EARTH)
 
     target_kep0 = target_kep0 / np.array([LU, 1, 1, 1, 1, 1])
@@ -169,6 +172,7 @@ def simulate(
         t_eval=t_eval,
         rtol=1e-9,
         atol=1e-9,
+        method="LSODA",
     )
     print(f"Solve completed in {sol.nfev} fevs.")
 
