@@ -17,7 +17,11 @@ from .orbits import (
     true_anomaly_from_time,
 )
 from .rel_eom import hcw_lti
-from .robust_control import get_hcw_hinf_controller, get_polytopic_hinf_controller
+from .robust_control import (
+    get_hcw_hinf_controller,
+    get_polytopic_gs_hinf_controller,
+    get_polytopic_hinf_controller,
+)
 from .simple_control import get_hcw_lqr_controller, get_th_gs_lqr_controller
 
 
@@ -26,6 +30,7 @@ class ControllerType(Enum):
     TH_GS_LQR = "th_gs_lqr"
     HCW_HINF = "hcw_hinf"
     POLY_HINF = "poly_hinf"
+    GS_HINF = "gs_hinf"
     NONE = "none"
 
 
@@ -59,6 +64,9 @@ def get_dyn(target_kep0: np.ndarray, LU: float, TU: float, **kwargs):
         case ControllerType.POLY_HINF:
             print("Using polytopic H-infinity controller.")
             controller = get_polytopic_hinf_controller(h0, e0, Q, R)
+        case ControllerType.GS_HINF:
+            print("Using gain-scheduled H-infinity controller.")
+            controller = get_polytopic_gs_hinf_controller(h0, e0, Q, R)
         case ControllerType.NONE:
             print("No control will be applied.")
             controller = lambda chaser, ref, theta: jnp.zeros(3)

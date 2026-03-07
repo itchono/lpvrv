@@ -56,6 +56,7 @@ Benchmark cases:
 - HCW LQR
 - HCW H-infinity
 - Polytopic H-infinity
+- GS H-infinity
 - TH GSLQR with n_grid = 2, 5, 11, 21, 51, 101
 """
 
@@ -63,6 +64,7 @@ kwarg_groups = [
     {"controller": ControllerType.HCW_LQR},
     {"controller": ControllerType.HCW_HINF},
     {"controller": ControllerType.POLY_HINF},
+    {"controller": ControllerType.GS_HINF},
     *[
         {"controller": ControllerType.TH_GS_LQR, "n_grid": n_grid}
         for n_grid in [3, 5, 7, 9, 11, 15, 21, 25, 31, 41, 51]
@@ -100,6 +102,15 @@ if __name__ == "__main__":
             )
             ax[1].axhline(
                 tot_dv, color="purple", label=r"Polytopic $\mathcal{H}_\infty$"
+            )
+        elif kwargs["controller"] == ControllerType.GS_HINF:
+            ax[0].axhline(
+                l2_tracking_err,
+                color="orange",
+                label=r"Gain Scheduled $\mathcal{H}_\infty$",
+            )
+            ax[1].axhline(
+                tot_dv, color="orange", label=r"Gain Scheduled $\mathcal{H}_\infty$"
             )
         elif kwargs["controller"] == ControllerType.TH_GS_LQR:
             n_grid = kwargs["n_grid"]

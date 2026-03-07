@@ -1,10 +1,13 @@
 from itertools import product
 
 import cvxpy
+import jax.numpy as jnp
 import numpy as np
 from scipy.linalg import sqrtm
 
 from .rel_eom import hcw_lti, th_lpv_polytopic
+
+LMI_EPS = 7e-4  # small positive constant to ensure strict inequalities in the LMIs
 
 
 def lmi_for_hinf(
@@ -95,7 +98,7 @@ def hinf_synthesis(
     B: np.ndarray,
     Q: np.ndarray,
     R: np.ndarray,
-    eps: float = 1e-3,
+    eps: float = LMI_EPS,
 ):
     """
     Solves the H-infinity state-feedback synthesis problem using LMIs.
@@ -161,6 +164,9 @@ def hinf_synthesis(
         # Reconstruct controller gain
         print(f"Optimal gamma: {np.sqrt(gam_sq.value):.3f}")
         K = Z.value @ np.linalg.inv(X.value)
+
+        print(f"Controller gain norm: {np.linalg.norm(K):.3f}")
+
         return K
     else:
         raise ValueError("H-infinity synthesis LMI is infeasible.")
@@ -206,7 +212,7 @@ def polytopic_hinf_synthesis(
     B_list: list[np.ndarray],
     Q: np.ndarray,
     R: np.ndarray,
-    eps: float = 1e-3,
+    eps: float = LMI_EPS,
 ):
     """
     Solves the H-infinity synthesis problem for a polytopic LPV system.
@@ -265,6 +271,9 @@ def polytopic_hinf_synthesis(
     if problem.status not in ["infeasible", "unbounded"]:
         print(f"Optimal gamma: {np.sqrt(gam_sq.value):.3f}")
         K = Z.value @ np.linalg.inv(X.value)
+
+        print(f"Controller gain norm: {np.linalg.norm(K):.3f}")
+
         return K
     else:
         raise ValueError("Polytopic H-infinity synthesis LMI is infeasible.")
@@ -316,18 +325,24 @@ def rho4_extrema(h, e):
             - 3 * e * np.sin(theta) / np.cos(theta) ** 2
         )
 
-    theta_guess = np.pi / 2
+    theta_guess = np.pi / 2 - 0.1
+    f_val = f(theta_guess)
+
     for _ in range(100):
-        f_val = f(theta_guess)
         fp_val = fp(theta_guess)
         if abs(fp_val) < 1e-6:
             break  # avoid division by zero
         theta_guess -= f_val / fp_val
+        f_val = f(theta_guess)
+
+        if abs(f_val) < 1e-6:
+            break  # found a root
 
     theta_extrema = [theta_guess, 2 * np.pi - theta_guess]
     r_extrema = h**2 / (1 + e * np.cos(theta_extrema))
     rho_4_extrema = np.sin(theta_extrema) / r_extrema**3
-    return rho_4_extrema.tolist()
+
+    return sorted(rho_4_extrema)
 
 
 def get_polytopic_hinf_controller(h, e, Q, R):
@@ -389,7 +404,7 @@ def get_polytopic_hinf_controller(h, e, Q, R):
     return control_law
 
 
-def polytopic_gs_hinf_synthesis(A_list, B_list, Q, R, eps: float = 1e-3):
+def polytopic_gs_hinf_synthesis(A_list, B_list, Q, R, eps: float = LMI_EPS):
     """
     Solves the H-infinity synthesis problem for a polytopic system
     using a gain-scheduled approach.
@@ -437,12 +452,94 @@ def polytopic_gs_hinf_synthesis(A_list, B_list, Q, R, eps: float = 1e-3):
         LMI << -eps * np.eye(LMI.shape[0]) for LMI in LMIs
     ]
     problem = cvxpy.Problem(cvxpy.Minimize(gam_sq), constraints)
-    problem.solve()
+    problem.solve(solver="MOSEK")  # can use MOSEK or CVXOPT
     if problem.status not in ["infeasible", "unbounded"]:
         print(f"Optimal gamma: {np.sqrt(gam_sq.value):.3f}")
         K_list = [Z_i.value @ np.linalg.inv(X.value) for Z_i in Z_list]
+
+        # check norm of K_list
+        for i, K in enumerate(K_list):
+            K_norm = np.linalg.norm(K)
+            print(f"Controller gain norm at vertex {i}: {K_norm:.3f}")
+
         return K_list
     else:
         raise ValueError(
             "Polytopic gain-scheduled H-infinity synthesis LMI is infeasible."
         )
+
+
+def get_polytopic_gs_hinf_controller(h, e, Q, R):
+    """
+    Computes gain-scheduled H-infinity controllers for the TH dynamics.
+
+    This function designs a set of state-feedback controllers for the
+    Tschauner-Hempel (TH) equations, one for each vertex of the polytope
+    defined by the scheduling parameters. The controllers are designed to be
+    robust for their respective vertices, and can be scheduled online based on
+    the system's position within the polytope.
+
+    Parameters
+    ----------
+    h : float
+        The specific angular momentum of the target orbit.
+    e : float
+        The eccentricity of the target orbit.
+    Q : np.ndarray
+        The state cost matrix for the pseudo-LQR objective.
+    R : np.ndarray
+        The control cost matrix for the pseudo-LQR objective.
+
+    Returns
+    -------
+    function
+        A control law function that takes the chaser state, target state,
+        true anomaly, and scheduling parameters, and returns the control input.
+    """
+    # form vertices in "rho" space
+    r_min = h**2 / (1 + e)
+    r_max = h**2 / (1 - e)
+
+    rho_1_range = [1 / r_max**3, 1 / r_min**3]
+    rho_2_range = [h / r_max**2, h / r_min**2]
+    rho_3_range = [h**2 / r_max**4, h**2 / r_min**4]
+    rho_4_range = rho4_extrema(h, e)
+
+    rho_product = list(product(rho_1_range, rho_2_range, rho_3_range, rho_4_range))
+    rho_range = np.array(rho_product)
+
+    AB_list = [th_lpv_polytopic(h, e, rho) for rho in rho_product]
+    A_list, B_list = zip(*AB_list)
+
+    K_list = polytopic_gs_hinf_synthesis(A_list, B_list, Q, R)
+
+    def control_law(chaser_lvlh, target_lvlh, theta):
+        # compute scheduling parameters at current theta
+        r_theta = h**2 / (1 + e * jnp.cos(theta))
+        rho_1 = 1 / r_theta**3
+        rho_2 = h / r_theta**2
+        rho_3 = h**2 / r_theta**4
+        rho_4 = jnp.sin(theta) / r_theta**3
+
+        rho_vec = jnp.array([rho_1, rho_2, rho_3, rho_4])
+
+        rho_normed = (rho_vec - rho_range.min(axis=0)) / (
+            rho_range.max(axis=0) - rho_range.min(axis=0)
+        )
+
+        # interpolate controller gains based on current rho using multilinear interpolation
+        vertex_map = list(product([0, 1], repeat=4))  # 16 vertices for 4 parameters
+        K_interp = jnp.zeros_like(K_list[0])
+        for i, vertex in enumerate(vertex_map):
+            weight = jnp.prod(
+                jnp.array(
+                    [
+                        rho_normed[j] if vertex[j] == 1 else (1 - rho_normed[j])
+                        for j in range(4)
+                    ]
+                )
+            )
+            K_interp += weight * K_list[i]
+        return K_interp @ (chaser_lvlh - target_lvlh)
+
+    return control_law

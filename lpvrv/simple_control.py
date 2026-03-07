@@ -31,6 +31,9 @@ def lqr_synthesis(
     """
     P = solve_continuous_are(A, B, Q, R)
     K = np.linalg.inv(R) @ B.T @ P
+
+    print(f"Computed LQR gain K with norm: {np.linalg.norm(K):.3f}")
+
     return K
 
 

@@ -38,7 +38,7 @@ target_states, chaser_lvlh, control = simulate(
     Q=Q,
     R=R,
     reference=reference,
-    controller=ControllerType.POLY_HINF,
+    controller=ControllerType.GS_HINF,
     n_grid=5,
     use_j2=True,
 )
