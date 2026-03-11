@@ -21,7 +21,7 @@ Q = np.block(
         [np.zeros((3, 3)), np.eye(3) * 10],
     ]
 )
-R = np.eye(3) * 100
+R = np.eye(3) * 1000
 
 
 reference = get_elliptical_reference(
@@ -38,7 +38,7 @@ target_states, chaser_lvlh, control = simulate(
     Q=Q,
     R=R,
     reference=reference,
-    controller=ControllerType.POLY_HINF,
+    controller=ControllerType.GS_HINF,
     eps=1e-5,
     use_j2=True,
 )

@@ -438,27 +438,30 @@ def polytopic_gs_hinf_synthesis(A_list, B_list, Q, R, eps):
 
     X = cvxpy.Variable((n, n), symmetric=True)
     Z_list = [cvxpy.Variable((m, n)) for _ in A_list]
-    gam_sq = cvxpy.Variable()  # gamma^2 for numerical stability
+    gam_sq_list = [cvxpy.Variable() for _ in A_list]  # make several gammas
 
     # assemble LMIs at all operating points
     LMIs = []
 
-    for A_i, B_i, Z_i in zip(A_list, B_list, Z_list):
+    for A_i, B_i, Z_i, gam_sq in zip(A_list, B_list, Z_list, gam_sq_list):
         LMIs.append(lmi_for_hinf(A_i, B_i, Q, R, gam_sq, X, Z_i))
 
     constraints = [X >> eps * np.eye(n)] + [
         LMI << -eps * np.eye(LMI.shape[0]) for LMI in LMIs
     ]
-    problem = cvxpy.Problem(cvxpy.Minimize(gam_sq), constraints)
+    problem = cvxpy.Problem(cvxpy.Minimize(sum(gam_sq_list)), constraints)
     problem.solve(solver="MOSEK")  # can use MOSEK or CVXOPT
     if problem.status not in ["infeasible", "unbounded"]:
-        print(f"Optimal gamma: {np.sqrt(gam_sq.value):.3f}")
+        print("-----Controller  Info-----")
+        print("--------------------------")
+        print("Vertex | norm(K) |  gamma")
+        print("--------------------------")
         K_list = [Z_i.value @ np.linalg.inv(X.value) for Z_i in Z_list]
-
-        # check norm of K_list
-        for i, K in enumerate(K_list):
-            K_norm = np.linalg.norm(K)
-            print(f"Controller gain norm at vertex {i}: {K_norm:.3f}")
+        for i, (K, gam_sq) in enumerate(zip(K_list, gam_sq_list)):
+            gamma = np.sqrt(gam_sq.value)
+            k_norm = np.linalg.norm(K)
+            print(f"{i:<6} | {k_norm:<7.3f} | {gamma:<7.3f}")
+        print("--------------------------")
 
         return K_list
     else:
