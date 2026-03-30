@@ -115,12 +115,16 @@ plt.rcParams["font.size"] = 11
 fig = plt.figure(layout="constrained", figsize=(10, 4))
 
 ax = fig.add_subplot(1, 2, 1, projection="3d")
-ax.plot(chaser_lvlh[:, 0], chaser_lvlh[:, 1], chaser_lvlh[:, 2], label="Chaser")
+ax.plot(chaser_lvlh[:, 0], chaser_lvlh[:, 1], chaser_lvlh[:, 2], label="Servicer")
 ax.plot(
     ref_traj[:, 0], ref_traj[:, 1], ref_traj[:, 2], linestyle=":", label="Reference"
 )
-ax.scatter3D([0], [0], [0], color="orange", label="Target", s=10)
+ax.scatter3D([0], [0], [0], color="red", label="Target", s=10)
 ax.legend()
+ax.axis("equal")
+ax.view_init(elev=45, azim=-170)
+# zoom in slightly
+ax._dist = 6
 ax.set_xlabel("x (m)")
 ax.set_ylabel("y (m)")
 ax.set_zlabel("z (m)")
@@ -142,7 +146,7 @@ ax4.plot(
     np.linalg.norm(control, axis=1),
 )
 ax4.set_xlabel("Time (s)")
-ax4.set_ylabel("Ctl. Effort (m/s^2)")
+ax4.set_ylabel(r"$||u||$ (m/s$^2$)")
 ax4.grid()
 
 plt.savefig("ref_orbit.pdf", bbox_inches="tight")

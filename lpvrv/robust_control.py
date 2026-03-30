@@ -25,8 +25,8 @@ def lmi_for_hinf(
     norm of the closed-loop system.
 
     The LMI is of the form:
-    [ (AX + BZ)^T + (AX + BZ)   B^T         (CzX + DzuZ)^T ]
-    [ B                         -gamma^2*I      Dzw^T          ] < 0
+    [ (AX + BuZ)^T + (AX + BuZ) Bw^T        (CzX + DzuZ)^T ]
+    [ Bw                        -gamma^2*I      Dzw^T          ] < 0
     [ CzX + DzuZ                Dzw         -I             ]
 
     where `X` and `Z` are matrix variables, and `gamma` is the performance level.
@@ -37,6 +37,8 @@ def lmi_for_hinf(
         The state matrix of the linear system.
     B : np.ndarray
         The input matrix of the linear system.
+        This is split into Bu for control and Bw for disturbance. We
+        add a scaling factor to indicate that perturbations are smaller.
     Q : np.ndarray
         The state weighting matrix for the performance output `z`.
     R : np.ndarray
@@ -68,12 +70,17 @@ def lmi_for_hinf(
     # Disturbance w does not directly affect the output z, so Dzw = 0.
     Dzw = np.zeros((n + m, m))
 
+    DISTURBANCE_FAC = 1e-1
+    Bw = (
+        B * DISTURBANCE_FAC
+    )  # assume disturbance enters through the same channels as control, scaled down
+
     # LMI definition from Theorem 7.2
     LMI11 = A @ X + B @ Z + (A @ X + B @ Z).T
-    LMI12 = B
+    LMI12 = Bw
     LMI13 = (Cz @ X + Dzu @ Z).T
 
-    LMI21 = B.T
+    LMI21 = Bw.T
     LMI22 = -gam_sq * np.eye(m)
     LMI23 = Dzw.T
 
@@ -343,6 +350,86 @@ def rho4_extrema(h, e):
     return sorted(rho_4_extrema)
 
 
+def th_vertices(h, e) -> tuple[list[np.ndarray], list[np.ndarray]]:
+    """
+    Computes the vertices of the polytopic system for the TH dynamics.
+
+    For the Tschauner-Hempel (TH) equations, the system matrices depend on
+    scheduling parameters that are functions of the true anomaly `theta`. To
+    design a robust controller using a polytopic approach, we need to evaluate
+    the system matrices at the vertices defined by the extrema of these
+    scheduling parameters.
+
+    This function computes the vertices by evaluating the TH system matrices at
+    the combinations of extrema of the scheduling parameters, which include
+    `rho_1 = 1/r^3`, `rho_2 = h/r^2`, `rho_3 = h^2/r^4`, and `rho_4 = sin(theta)/r^3`.
+
+    Parameters
+    ----------
+    h : float
+        The specific angular momentum of the target orbit.
+    e : float
+        The eccentricity of the target orbit.
+
+    Returns
+    -------
+    list[tuple[np.ndarray, np.ndarray]]
+        A list of tuples, where each tuple contains the state matrix `A` and input matrix `B` for a vertex.
+    """
+    # form vertices in "rho" space
+    r_min = h**2 / (1 + e)
+    r_max = h**2 / (1 - e)
+
+    # rho1 = 1/r**3
+    rho_1_range = [1 / r_max**3, 1 / r_min**3]
+
+    # rho2 = h/r**2
+    rho_2_range = [h / r_max**2, h / r_min**2]
+
+    # rho3 = h**2/r**4
+    rho_3_range = [h**2 / r_max**4, h**2 / r_min**4]
+
+    # solve transcendental equation to get theta
+    rho_4_range = rho4_extrema(h, e)
+
+    rho_product = list(product(rho_1_range, rho_2_range, rho_3_range, rho_4_range))
+
+    AB_list = [th_lpv_polytopic(h, e, rho) for rho in rho_product]
+    A_list, B_list = zip(*AB_list)
+
+    return list(A_list), list(B_list)
+
+
+def equivalent_polytopic_gamma(h, e, Q, R, X, Z, eps) -> float:
+    """
+    For a fixed controller (X, Z), compute
+    an equivalent gamma for the full elliptical relative dynamics
+    using a polytopic formulation.
+    """
+    A_list, B_list = th_vertices(h, e)
+
+    n = A_list[0].shape[0]  # state dimension
+    m = B_list[0].shape[1]  # input dimension
+    gam_sq = cvxpy.Variable()  # gamma^2 for numerical stability
+
+    # assemble LMIs at all operating points
+    LMIs = []
+    for A_i, B_i in zip(A_list, B_list):
+        LMIs.append(lmi_for_hinf(A_i, B_i, Q, R, gam_sq, X, Z))
+
+    constraints = [X >> eps * np.eye(n)] + [
+        LMI << -eps * np.eye(LMI.shape[0]) for LMI in LMIs
+    ]
+    problem = cvxpy.Problem(cvxpy.Minimize(gam_sq), constraints)
+    problem.solve()
+    if problem.status not in ["infeasible", "unbounded"]:
+        print(f"Optimal gamma: {np.sqrt(gam_sq.value):.3f}")
+
+        return np.sqrt(gam_sq.value)
+    else:
+        raise ValueError("Polytopic H-infinity synthesis LMI is infeasible.")
+
+
 def get_polytopic_hinf_controller(h, e, Q, R, eps):
     """
     Computes a robust H-infinity controller for the TH dynamics.
@@ -373,28 +460,7 @@ def get_polytopic_hinf_controller(h, e, Q, R, eps):
         A control law function that takes the chaser state, target state,
         and true anomaly, and returns the control input.
     """
-    # form vertices in "rho" space
-    r_min = h**2 / (1 + e)
-    r_max = h**2 / (1 - e)
-
-    # rho1 = 1/r**3
-    rho_1_range = [1 / r_max**3, 1 / r_min**3]
-
-    # rho2 = h/r**2
-    rho_2_range = [h / r_max**2, h / r_min**2]
-
-    # rho3 = h**2/r**4
-    rho_3_range = [h**2 / r_max**4, h**2 / r_min**4]
-
-    # solve transcendental equation to get theta
-    rho_4_range = rho4_extrema(h, e)
-
-    rho_product = list(product(rho_1_range, rho_2_range, rho_3_range, rho_4_range))
-
-    AB_list = [th_lpv_polytopic(h, e, rho) for rho in rho_product]
-    A_list, B_list = zip(*AB_list)
-
-    K = polytopic_hinf_synthesis(A_list, B_list, Q, R, eps)
+    K = polytopic_hinf_synthesis(*th_vertices(h, e), Q, R, eps)
 
     def control_law(chaser_lvlh, target_lvlh, theta):
         return K @ (chaser_lvlh - target_lvlh)
@@ -509,10 +575,7 @@ def get_polytopic_gs_hinf_controller(h, e, Q, R, eps):
     rho_product = list(product(rho_1_range, rho_2_range, rho_3_range, rho_4_range))
     rho_range = np.array(rho_product)
 
-    AB_list = [th_lpv_polytopic(h, e, rho) for rho in rho_product]
-    A_list, B_list = zip(*AB_list)
-
-    K_list = polytopic_gs_hinf_synthesis(A_list, B_list, Q, R, eps)
+    K_list = polytopic_gs_hinf_synthesis(*th_vertices(h, e), Q, R, eps)
 
     def control_law(chaser_lvlh, target_lvlh, theta):
         # compute scheduling parameters at current theta
